@@ -352,6 +352,10 @@ public final class PlayerSession
 	private void sendDisconnectId(boolean hasDied)
 	{
 		GenoaDisconnectIdPacket genoaDisconnectIdPacket = new GenoaDisconnectIdPacket();
+		if (this.javaPlayerEntityInstance != null && this.javaPlayerEntityInstance.bedrockEntityInstance != null)
+		{
+			genoaDisconnectIdPacket.setPlayerRuntimeId(this.javaPlayerEntityInstance.bedrockEntityInstance.getInstanceId());
+		}
 		this.inventoryManager.getCollectedItems().forEach((uuid, count) -> genoaDisconnectIdPacket.getKilledMobs().add(new GenoaDisconnectItem1(2, count, UUID.fromString(uuid))));
 		genoaDisconnectIdPacket.setSInt1(6);
 		genoaDisconnectIdPacket.setHasDied(hasDied);
