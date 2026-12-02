@@ -98,6 +98,7 @@ import micheal65536.fountain.registry.EarthItemCatalog;
 import micheal65536.fountain.registry.JavaItems;
 import micheal65536.fountain.utils.AdventureChestLoot;
 import micheal65536.fountain.utils.AdventureChestLootSubscription;
+import micheal65536.fountain.utils.AdventureExperienceUpdate;
 import micheal65536.fountain.utils.ChunkManager;
 import micheal65536.fountain.utils.EffectManager;
 import micheal65536.fountain.utils.EntityManager;
@@ -151,6 +152,8 @@ public final class PlayerSession
 	private boolean disconnecting = false;
 	private boolean disconnectIdSent = false;
 	private int adventureChestRarity = 6;
+	private int adventureExperience;
+	private String adventureInstanceId;
 	private volatile Vector3i lastBrokenBlock;
 	private Map<String, Integer> adventureChestLoot;
 	private Closeable adventureChestLootSubscription;
@@ -379,8 +382,14 @@ public final class PlayerSession
 	{
 		GenoaDisconnectIdPacket genoaDisconnectIdPacket = new GenoaDisconnectIdPacket();
 		this.inventoryManager.getCollectedItems().forEach((uuid, count) -> genoaDisconnectIdPacket.getKilledMobs().add(new GenoaDisconnectItem1(2, count, UUID.fromString(uuid))));
+		int adventureXp;
 		synchronized (this)
 		{
+			adventureXp = this.adventureExperience;
+			if (adventureXp >= 1)
+			{
+				genoaDisconnectIdPacket.getKilledMobs().add(new GenoaDisconnectItem1(1, adventureXp, new UUID(0L, 0L)));
+			}
 			if (this.adventureChestLoot != null)
 			{
 				this.adventureChestLoot.forEach((uuid, count) -> genoaDisconnectIdPacket.getDisconnectItems3().add(new GenoaDisconnectItem3(UUID.fromString(uuid), count)));
@@ -388,7 +397,7 @@ public final class PlayerSession
 		}
 		genoaDisconnectIdPacket.setSInt1(this.adventureChestRarity);
 		genoaDisconnectIdPacket.setHasDied(hasDied);
-		LogManager.getLogger().info("End screen: collected {}, chest rarity {} with {}, died {}", genoaDisconnectIdPacket.getKilledMobs().size(), this.adventureChestRarity, genoaDisconnectIdPacket.getDisconnectItems3(), hasDied);
+		LogManager.getLogger().info("End screen: collected {}, xp {}, chest rarity {} with {}, died {}", this.inventoryManager.getCollectedItems().size(), adventureXp, this.adventureChestRarity, genoaDisconnectIdPacket.getDisconnectItems3(), hasDied);
 		this.sendBedrockPacketImmediately(genoaDisconnectIdPacket);
 		this.disconnectIdSent = true;
 	}
@@ -1097,7 +1106,35 @@ public final class PlayerSession
 			{
 				this.onAdventureChestLoot(loot);
 			}
+		}, update ->
+		{
+			if (AdventureChestLoot.samePlayer(update.playerId, playerId))
+			{
+				this.onAdventureExperience(update);
+			}
 		});
+	}
+
+	public void onAdventureExperience(@NotNull AdventureExperienceUpdate update)
+	{
+		int gained = this.raiseAdventureExperience(update.instanceId, update.total);
+		LogManager.getLogger().info("Adventure experience +{} (total {}, instance {}, new here {})", update.amount, update.total, update.instanceId, gained);
+	}
+
+	private synchronized int raiseAdventureExperience(@NotNull String instanceId, int total)
+	{
+		if (!instanceId.equals(this.adventureInstanceId))
+		{
+			this.adventureInstanceId = instanceId;
+			this.adventureExperience = 0;
+		}
+		if (total <= this.adventureExperience)
+		{
+			return 0;
+		}
+		int gained = total - this.adventureExperience;
+		this.adventureExperience = total;
+		return gained;
 	}
 
 	public void onAdventureChestLoot(@NotNull AdventureChestLoot loot)
